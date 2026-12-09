@@ -1068,21 +1068,94 @@
         });
       }
 
-      function speakText(text, rate = 0.92) {
-        if (state.muted) return false;
-        if (!('speechSynthesis' in window)) return false;
+      let cachedVoices = [];
+      let ttsWatchdog = null;
+      let ttsDelayTimer = null;
+
+      function loadVoices() {
         try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'en-US';
-          utter.rate = rate;
-          utter.pitch = 1.02;
-          const voices = window.speechSynthesis.getVoices();
-          const preferred = voices.find(v => v.lang.startsWith('en') && v.localService) || voices.find(v => v.lang.startsWith('en'));
-          if (preferred) utter.voice = preferred;
-          window.speechSynthesis.speak(utter);
+          if ('speechSynthesis' in window) {
+            cachedVoices = window.speechSynthesis.getVoices() || [];
+          }
+        } catch (e) { /* ignore */ }
+      }
+      if ('speechSynthesis' in window) {
+        loadVoices();
+        if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+          window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+      }
+
+      function clearTtsTimers() {
+        if (ttsWatchdog) { clearTimeout(ttsWatchdog); ttsWatchdog = null; }
+        if (ttsDelayTimer) { clearTimeout(ttsDelayTimer); ttsDelayTimer = null; }
+      }
+
+      function showAudioFallback() {
+        if (!state.currentItem) return;
+        el.audioFallbackClue.textContent = `🔇 Voice unavailable on this browser — Clue: "${state.currentItem.sentence.replace('___', '_____')}"`;
+        el.audioFallbackClue.classList.remove('hidden');
+      }
+
+      function speakText(text, rate = 0.92, onFail = null) {
+        clearTtsTimers();
+        if (state.muted) {
+          if (onFail) onFail();
+          return false;
+        }
+        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+          if (onFail) onFail();
+          return false;
+        }
+        try {
+          const synth = window.speechSynthesis;
+          const needDelay = synth.speaking || synth.pending;
+          if (needDelay) synth.cancel();
+          if (synth.paused) synth.resume();
+
+          const doSpeak = () => {
+            try {
+              const utter = new SpeechSynthesisUtterance(text);
+              utter.lang = 'en-US';
+              utter.rate = rate;
+              utter.pitch = 1.02;
+              if (cachedVoices.length === 0) loadVoices();
+              const preferred = cachedVoices.find(v => v.lang && v.lang.startsWith('en') && v.localService) ||
+                                cachedVoices.find(v => v.lang && v.lang.startsWith('en'));
+              if (preferred) utter.voice = preferred;
+
+              let started = false;
+              utter.onstart = () => {
+                started = true;
+                if (ttsWatchdog) { clearTimeout(ttsWatchdog); ttsWatchdog = null; }
+              };
+              utter.onerror = () => {
+                if (!started && onFail) onFail();
+              };
+
+              if (synth.paused) synth.resume();
+              synth.speak(utter);
+
+              if (onFail) {
+                ttsWatchdog = setTimeout(() => {
+                  if (!started && !synth.speaking) {
+                    onFail();
+                  }
+                }, 950);
+              }
+            } catch (err) {
+              if (onFail) onFail();
+            }
+          };
+
+          if (needDelay) {
+            ttsDelayTimer = setTimeout(doSpeak, 70);
+          } else {
+            doSpeak();
+          }
           return true;
         } catch (e) {
+          if (onFail) onFail();
           return false;
         }
       }
@@ -1326,10 +1399,9 @@
           el.audioPromptBox.classList.remove('hidden');
           el.audioPromptBox.classList.add('flex');
 
-          const spoke = speakText(item.word, 0.9);
+          const spoke = speakText(item.word, 0.9, showAudioFallback);
           if (!spoke || state.muted) {
-            el.audioFallbackClue.textContent = `Clue: "${item.sentence.replace('___', '_____')}"`;
-            el.audioFallbackClue.classList.remove('hidden');
+            showAudioFallback();
           }
         }
 
@@ -1608,14 +1680,14 @@
       });
 
       el.btnSpeakWord.addEventListener('click', () => {
-        if (state.currentItem) speakText(state.currentItem.word, 0.9);
+        if (state.currentItem) speakText(state.currentItem.word, 0.9, showAudioFallback);
       });
       el.btnSpeakSlow.addEventListener('click', () => {
-        if (state.currentItem) speakText(state.currentItem.word, 0.62);
+        if (state.currentItem) speakText(state.currentItem.word, 0.62, showAudioFallback);
       });
       el.btnSpeakSentence.addEventListener('click', () => {
         if (state.currentItem) {
-          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9);
+          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9, showAudioFallback);
         }
       });
       el.btnReadSentence.addEventListener('click', () => {
