@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Galaxy Word Blaster — Adaptive Spelling Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #070b1e;
+      color: #f8fafc;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    #starfield {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 52, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    }
+    .choice-btn {
+      transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .choice-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+      50% { box-shadow: 0 0 22px 4px rgba(56, 189, 248, 0.35); }
+    }
+    .speak-pulse {
+      animation: pulseGlow 2s infinite;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .pop-in {
+      animation: popIn 0.22s ease-out forwards;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px); }
+      40% { transform: translateX(7px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .shake-anim {
+      animation: shake 0.36s ease-in-out;
+    }
+    .m-consonant { color: #60a5fa; }
+    .m-vowel { color: #f87171; }
+    .m-phonogram { color: #34d399; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  </style>
+</head>
+<body class="relative min-h-screen flex flex-col">
+  <canvas id="starfield"></canvas>
+
+  <!-- Top Navigation / HUD -->
+  <header id="top-bar" class="relative z-10 w-full max-w-4xl mx-auto px-3 sm:px-5 pt-3 pb-2 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center text-lg sm:text-xl shadow-lg shrink-0">
+        🚀
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white truncate">Galaxy Word Blaster</h1>
+        <p id="hud-subtitle" class="text-[11px] sm:text-xs text-sky-300/90 font-medium truncate">Montessori 3rd Grade Spelling</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div id="hud-stats" class="hidden items-center gap-1.5 sm:gap-2 mr-1">
+        <span class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-1">
+          ⭐ <span id="score-val">0</span>
+        </span>
+        <span class="px-2.5 py-1 rounded-full bg-orange-500/20 border border-orange-400/30 text-orange-300 text-xs sm:text-sm font-bold flex items-center gap-1">
+          🔥 <span id="streak-val">0</span>
+        </span>
+      </div>
+      <button id="btn-skill-map" type="button" title="Skill Map" class="px-2.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-slate-600/50 text-xs sm:text-sm font-semibold text-slate-100 flex items-center gap-1">
+        <span>🗺️</span><span class="hidden sm:inline">Skills</span>
+      </button>
+      <button id="btn-mute" type="button" title="Toggle Sound" class="px-2.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-slate-600/50 text-sm font-semibold text-slate-100">
+        🔊
+      </button>
+      <button id="btn-fullscreen" type="button" title="Fullscreen" class="px-2.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-slate-600/50 text-sm font-semibold text-slate-100">
+        ⛶
+      </button>
+      <button id="btn-pause" type="button" title="Menu" class="hidden px-2.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-slate-600/50 text-xs sm:text-sm font-semibold text-slate-100">
+        ⏸️
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container (extra bottom padding for Fire Tablet nav bar) -->
+  <main class="relative z-10 flex-1 w-full max-w-3xl mx-auto px-3 sm:px-5 pt-1 pb-12 sm:pb-10 flex flex-col justify-center">
+
+    <!-- START SCREEN -->
+    <section id="screen-start" class="glass-panel rounded-3xl p-4 sm:p-7 pop-in">
+      <div class="text-center mb-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-bold uppercase tracking-wider mb-2">
+          Adaptive Spelling Mission
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-white leading-tight">Pick Your Spelling Mission!</h2>
+        <p class="text-slate-300 text-sm sm:text-base mt-1.5 max-w-xl mx-auto">
+          Master tricky 3rd-grade words in sentences or by listening. Level up automatically as your skills grow!
+        </p>
+      </div>
+
+      <!-- Mode Selector -->
+      <div class="mb-5">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Game Mode</label>
+        <div id="mode-pills" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" data-mode="mixed" class="mode-pill px-3 py-3 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 sm:gap-1 bg-sky-500/25 border-sky-400 text-white shadow-md">
+            <span class="text-xl">🛸</span>
+            <div>
+              <div class="font-bold text-sm">Mix Both</div>
+              <div class="text-xs text-sky-200/80">Sentences + Audio</div>
+            </div>
+          </button>
+          <button type="button" data-mode="sentence" class="mode-pill px-3 py-3 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 sm:gap-1 bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            <span class="text-xl">📝</span>
+            <div>
+              <div class="font-bold text-sm">Sentence Spotter</div>
+              <div class="text-xs text-slate-400">Pick the right word</div>
+            </div>
+          </button>
+          <button type="button" data-mode="audio" class="mode-pill px-3 py-3 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 sm:gap-1 bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            <span class="text-xl">🔊</span>
+            <div>
+              <div class="font-bold text-sm">Listen &amp; Choose</div>
+              <div class="text-xs text-slate-400">Hear it, then pick</div>
+            </div>
+          </button>
+          <button type="button" data-mode="keyboard" class="mode-pill px-3 py-3 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 sm:gap-1 bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            <span class="text-xl">⌨️</span>
+            <div>
+              <div class="font-bold text-sm">Keyboard Level</div>
+              <div class="text-xs text-slate-400">Hear &amp; type it</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Topic Selector -->
+      <div class="mb-5">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Spelling Focus</label>
+        <div id="topic-pills" class="flex flex-wrap gap-2">
+          <button type="button" data-topic="all" class="topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold bg-indigo-500/30 border-indigo-400 text-white">
+            🌌 All (Adaptive)
+          </button>
+          <button type="button" data-topic="vowels" class="topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            🔴 Vowel Teams
+          </button>
+          <button type="button" data-topic="silent" class="topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            🤫 Silent Letters
+          </button>
+          <button type="button" data-topic="affixes" class="topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            🧩 Prefixes &amp; Suffixes
+          </button>
+          <button type="button" data-topic="homophones" class="topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            👯 Homophones
+          </button>
+          <button type="button" data-topic="rcontrolled" class="topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            🌀 R-Controlled &amp; Doubles
+          </button>
+        </div>
+      </div>
+
+      <!-- Pace Selector -->
+      <div class="mb-6">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Mission Pace</label>
+        <div id="pace-pills" class="grid grid-cols-2 gap-2">
+          <button type="button" data-pace="relaxed" class="pace-pill px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold bg-emerald-500/25 border-emerald-400 text-emerald-100">
+            🌿 Relaxed (No Timer)
+          </button>
+          <button type="button" data-pace="arcade" class="pace-pill px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70">
+            ⚡ Arcade (20s Timer)
+          </button>
+        </div>
+      </div>
+
+      <button id="btn-launch" type="button" class="w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-600 hover:from-sky-400 hover:to-purple-500 text-white font-black text-lg sm:text-xl shadow-xl shadow-indigo-900/40 active:scale-[0.98] transition">
+        Launch Mission! 🚀
+      </button>
+    </section>
+
+    <!-- GAMEPLAY SCREEN -->
+    <section id="screen-game" class="hidden flex-col gap-3 sm:gap-4">
+      <!-- Domain / Tier Progress Card -->
+      <div class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="domain-badge" class="px-2.5 py-1 rounded-lg bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-xs font-bold truncate">
+            Vowel Teams
+          </span>
+          <span id="tier-badge" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold">
+            Tier 1 / 3
+          </span>
+        </div>
+
+        <div class="flex items-center gap-3 flex-1 max-w-xs justify-end">
+          <div id="timer-wrap" class="hidden items-center gap-1.5 text-xs font-extrabold text-amber-300">
+            ⏱️ <span id="timer-val">20</span>s
+          </div>
+          <div class="flex-1 max-w-[140px]">
+            <div class="flex justify-between text-[10px] font-bold text-slate-400 mb-1">
+              <span>TIER PROGRESS</span>
+              <span id="tier-progress-text">0/4</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div id="tier-progress-bar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Question Card -->
+      <div id="question-card" class="glass-panel rounded-3xl p-5 sm:p-7 flex flex-col items-center text-center gap-4">
+        <div class="flex items-center justify-between w-full">
+          <span id="question-mode-tag" class="px-3 py-1 rounded-full bg-slate-800/90 border border-slate-600/50 text-xs font-bold text-sky-300">
+            📝 Sentence Spotter
+          </span>
+          <button id="btn-hint" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-bold transition">
+            💡 Hint
+          </button>
+        </div>
+
+        <!-- Sentence Prompt (Sentence Mode) -->
+        <div id="sentence-prompt-box" class="w-full py-2">
+          <p id="sentence-text" class="text-xl sm:text-2xl font-bold text-white leading-relaxed"></p>
+        </div>
+
+        <!-- Audio Prompt (Audio Mode) -->
+        <div id="audio-prompt-box" class="hidden w-full flex-col items-center gap-3 py-1">
+          <p class="text-sm sm:text-base text-slate-300 font-medium">Tap to hear the word, then choose the correct spelling:</p>
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
+            <button id="btn-speak-word" type="button" class="speak-pulse px-6 py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-extrabold text-base sm:text-lg shadow-lg flex items-center gap-2 active:scale-95 transition">
+              🔊 Hear Word
+            </button>
+            <button id="btn-speak-slow" type="button" class="px-4 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-sm sm:text-base flex items-center gap-1.5 active:scale-95 transition">
+              🐢 Slow
+            </button>
+            <button id="btn-speak-sentence" type="button" class="px-4 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-sm sm:text-base flex items-center gap-1.5 active:scale-95 transition">
+              💬 In a Sentence
+            </button>
+          </div>
+          <p id="audio-fallback-clue" class="hidden text-sm text-amber-200 bg-amber-500/15 border border-amber-400/30 rounded-xl px-4 py-2 max-w-md"></p>
+        </div>
+
+        <!-- Extra Audio Button for Sentence Mode -->
+        <div id="sentence-audio-bar" class="flex items-center justify-center gap-2">
+          <button id="btn-read-sentence" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 text-xs sm:text-sm font-semibold text-sky-200 flex items-center gap-1.5">
+            🔊 Read Aloud
+          </button>
+        </div>
+
+        <!-- Hint Box -->
+        <div id="hint-box" class="hidden w-full rounded-2xl bg-amber-500/15 border border-amber-400/35 px-4 py-3 text-left pop-in">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-0.5">💡 Spelling Clue</div>
+          <p id="hint-text" class="text-sm sm:text-base text-amber-100 font-medium"></p>
+        </div>
+
+        <!-- 4 Multiple Choice Spelling Buttons (Big Tap Targets) -->
+        <div id="choices-grid" class="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Keyboard Level Area (Touch QWERTY + Physical Keyboard) -->
+        <div id="keyboard-area" class="hidden w-full flex-col items-center gap-3 mt-1">
+          <div id="typed-display-box" class="w-full max-w-md min-h-[58px] px-4 py-2.5 rounded-2xl bg-slate-900/90 border-2 border-sky-400/60 flex items-center justify-center shadow-inner">
+            <span id="typed-word-text" class="text-2xl sm:text-3xl font-black tracking-widest text-white"></span>
+            <span id="typed-cursor" class="inline-block w-0.5 h-7 bg-sky-400 ml-1 animate-pulse"></span>
+          </div>
+          <div id="qwerty-board" class="w-full flex flex-col gap-1.5 sm:gap-2 select-none">
+            <!-- Populated dynamically -->
+          </div>
+          <div class="w-full max-w-md grid grid-cols-3 gap-2 pt-1">
+            <button id="btn-kb-clear" type="button" class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-sm sm:text-base active:scale-95 transition">
+              Clear
+            </button>
+            <button id="btn-kb-submit" type="button" class="col-span-2 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-black text-base sm:text-lg shadow-lg active:scale-95 transition">
+              BLAST! ⚡
+            </button>
+          </div>
+        </div>
+
+        <!-- Feedback & Montessori Breakdown Banner -->
+        <div id="feedback-box" class="hidden w-full rounded-2xl p-4 text-left pop-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div id="feedback-title" class="text-base sm:text-lg font-black"></div>
+              <div id="feedback-detail" class="text-sm text-slate-200 mt-0.5"></div>
+              <div id="montessori-breakdown" class="mt-2 inline-flex flex-wrap items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700 text-lg sm:text-xl font-black tracking-wide"></div>
+            </div>
+            <button id="btn-next" type="button" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-black text-base shadow-lg shrink-0 active:scale-95 transition">
+              Next Word ➜
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TIER WARP CELEBRATION BANNER (MODAL) -->
+    <div id="modal-warp" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center pop-in border-2 border-amber-400/50">
+        <div class="text-5xl mb-3">🌟🚀🌟</div>
+        <h3 id="warp-title" class="text-2xl font-black text-white">Tier Mastered!</h3>
+        <p id="warp-desc" class="text-slate-300 text-sm sm:text-base mt-2"></p>
+        <button id="btn-warp-continue" type="button" class="mt-6 w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-lg shadow-lg active:scale-95 transition">
+          Warp Forward! ⚡
+        </button>
+      </div>
+    </div>
+
+    <!-- SKILL MAP MODAL -->
+    <div id="modal-skills" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+      <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-2xl w-full max-h-[88vh] overflow-y-auto pop-in">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-xl font-black text-white">🗺️ Spelling Skill Map</h3>
+            <p class="text-xs sm:text-sm text-slate-400">Master 4 words in a tier to unlock the next challenge</p>
+          </div>
+          <button id="btn-close-skills" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm">✕</button>
+        </div>
+
+        <div id="skill-map-list" class="flex flex-col gap-3">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-slate-700/70 flex flex-wrap items-center justify-between gap-2">
+          <button id="btn-reset-progress" type="button" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-bold">
+            Reset All Progress
+          </button>
+          <button id="btn-skills-done" type="button" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-sm">
+            Back to Game
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE / MENU MODAL -->
+    <div id="modal-pause" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="glass-panel rounded-3xl p-6 max-w-sm w-full text-center pop-in">
+        <h3 class="text-2xl font-black text-white mb-1">Mission Paused</h3>
+        <p class="text-sm text-slate-400 mb-5">Take a breather or switch your spelling focus.</p>
+        <div class="flex flex-col gap-2.5">
+          <button id="btn-resume" type="button" class="w-full py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-base">
+            ▶ Resume Mission
+          </button>
+          <button id="btn-pause-skills" type="button" class="w-full py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-base">
+            🗺️ View Skill Map
+          </button>
+          <button id="btn-back-start" type="button" class="w-full py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base">
+            🏠 Change Mode / Focus
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CURRICULUM DATA (Montessori 3rd Grade Spelling — 5 Domains x 3 Tiers)
+      // =========================================================================
+      const DOMAINS = [
+        {
+          id: 'vowels',
+          name: 'Vowel Teams',
+          icon: '🔴',
+          desc: 'ai/ay, ea/ee, oa/ow, oi/oy & tricky vowel pairs'
+        },
+        {
+          id: 'silent',
+          name: 'Silent Letters',
+          icon: '🤫',
+          desc: 'kn, wr, mb, gh, ph & soft c/g patterns'
+        },
+        {
+          id: 'affixes',
+          name: 'Prefixes & Suffixes',
+          icon: '🧩',
+          desc: 'Word endings (-tion, -ful, -ed, -ing) & prefixes'
+        },
+        {
+          id: 'homophones',
+          name: 'Homophones',
+          icon: '👯',
+          desc: 'Words that sound alike but have different spellings'
+        },
+        {
+          id: 'rcontrolled',
+          name: 'R-Controlled & Doubles',
+          icon: '🌀',
+          desc: 'ar/er/ir/or/ur & double consonant patterns'
+        }
+      ];
+
+      const WORD_BANK = [
+        // --- VOWEL TEAMS: TIER 1 ---
+        {
+          domain: 'vowels', tier: 1, word: 'train',
+          distractors: ['trane', 'trayn', 'tran'],
+          sentence: 'We rode the fast ___ across the valley.',
+          hint: 'Uses the "ai" vowel team in the middle to make the long A sound.',
+          chunks: [['tr', 'c'], ['ai', 'p'], ['n', 'c']]
+        },
+        {
+          domain: 'vowels', tier: 1, word: 'float',
+          distractors: ['flote', 'flowt', 'floaat'],
+          sentence: 'Astronauts ___ inside the space station.',
+          hint: '"oa" makes the long O sound in the middle of the word.',
+          chunks: [['fl', 'c'], ['oa', 'p'], ['t', 'c']]
+        },
+        {
+          domain: 'vowels', tier: 1, word: 'dream',
+          distractors: ['dreem', 'dreme', 'driam'],
+          sentence: 'I had a cool ___ about landing on Mars.',
+          hint: 'Uses "ea" for the long E sound.',
+          chunks: [['dr', 'c'], ['ea', 'p'], ['m', 'c']]
+        },
+        {
+          domain: 'vowels', tier: 1, word: 'enjoy',
+          distractors: ['enjoi', 'injoy', 'enjuy'],
+          sentence: 'Did you ___ the science experiment?',
+          hint: 'Starts with "en-" and uses "oy" at the end of a syllable.',
+          chunks: [['e', 'v'], ['n', 'c'], ['j', 'c'], ['oy', 'p']]
+        },
+        {
+          domain: 'vowels', tier: 1, word: 'cloud',
+          distractors: ['clowd', 'kloud', 'clod'],
+          sentence: 'A puffy white ___ drifted past the moon.',
+          hint: 'Uses "ou" in the middle for the /ow/ sound.',
+          chunks: [['cl', 'c'], ['ou', 'p'], ['d', 'c']]
+        },
+        // --- VOWEL TEAMS: TIER 2 ---
+        {
+          domain: 'vowels', tier: 2, word: 'because',
+          distractors: ['becuz', 'becaus', 'becose'],
+          sentence: 'We wore jackets ___ it was chilly outside.',
+          hint: 'Remember: "be" + "cause" (with "au" and a silent "e" at the end).',
+          chunks: [['b', 'c'], ['e', 'v'], ['c', 'c'], ['au', 'p'], ['s', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'vowels', tier: 2, word: 'voice',
+          distractors: ['voyce', 'voise', 'vois'],
+          sentence: 'Use an indoor ___ inside the library.',
+          hint: 'Uses "oi" in the middle and soft "ce" at the end.',
+          chunks: [['v', 'c'], ['oi', 'p'], ['c', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'vowels', tier: 2, word: 'friend',
+          distractors: ['frend', 'freind', 'frind'],
+          sentence: 'My best ___ helped me build the rocket.',
+          hint: '"I" before "E" in this word: fri-end!',
+          chunks: [['fr', 'c'], ['ie', 'p'], ['n', 'c'], ['d', 'c']]
+        },
+        {
+          domain: 'vowels', tier: 2, word: 'ready',
+          distractors: ['reddy', 'redy', 'readey'],
+          sentence: 'Count down from ten when you are ___ to launch!',
+          hint: '"ea" makes a short E sound here, like in "bread" and "head".',
+          chunks: [['r', 'c'], ['ea', 'p'], ['d', 'c'], ['y', 'v']]
+        },
+        {
+          domain: 'vowels', tier: 2, word: 'mountain',
+          distractors: ['mountin', 'mowntain', 'mountan'],
+          sentence: 'The hikers climbed to the top of the ___.',
+          hint: 'Uses "ou" first and ends with "-ain" (like "captain").',
+          chunks: [['m', 'c'], ['ou', 'p'], ['nt', 'c'], ['ai', 'p'], ['n', 'c']]
+        },
+        // --- VOWEL TEAMS: TIER 3 ---
+        {
+          domain: 'vowels', tier: 3, word: 'enough',
+          distractors: ['enuff', 'enouf', 'inough'],
+          sentence: 'Do we have ___ fuel to reach Jupiter?',
+          hint: 'Starts with "e-" and ends with "-ough" making the /uff/ sound.',
+          chunks: [['e', 'v'], ['n', 'c'], ['ough', 'p']]
+        },
+        {
+          domain: 'vowels', tier: 3, word: 'thought',
+          distractors: ['thawt', 'thot', 'thaught'],
+          sentence: 'She ___ carefully about the puzzle.',
+          hint: 'Starts with "th" and uses "-ought" (not "-aught").',
+          chunks: [['th', 'p'], ['ough', 'p'], ['t', 'c']]
+        },
+        {
+          domain: 'vowels', tier: 3, word: 'neighbor',
+          distractors: ['naybor', 'nieghbor', 'neighber'],
+          sentence: 'Our next-door ___ has a friendly golden retriever.',
+          hint: 'Uses "eigh" for the long A sound and ends with "-or".',
+          chunks: [['n', 'c'], ['eigh', 'p'], ['b', 'c'], ['or', 'p']]
+        },
+        {
+          domain: 'vowels', tier: 3, word: 'journey',
+          distractors: ['jurney', 'journy', 'jerney'],
+          sentence: 'The ___ to Mars takes many months.',
+          hint: 'Starts with "j-o-u-r" and ends with "-ey".',
+          chunks: [['j', 'c'], ['our', 'p'], ['n', 'c'], ['ey', 'p']]
+        },
+        {
+          domain: 'vowels', tier: 3, word: 'caught',
+          distractors: ['cought', 'cawt', 'caut'],
+          sentence: 'The goalie ___ the fast puck in his glove.',
+          hint: 'Uses "-aught" (like "taught" and "daughter").',
+          chunks: [['c', 'c'], ['augh', 'p'], ['t', 'c']]
+        },
+
+        // --- SILENT LETTERS: TIER 1 ---
+        {
+          domain: 'silent', tier: 1, word: 'knight',
+          distractors: ['nite', 'knite', 'nigth'],
+          sentence: 'The brave ___ wore shining silver armor.',
+          hint: 'Starts with silent "kn" and uses "-igh" for the long I sound.',
+          chunks: [['kn', 'p'], ['igh', 'p'], ['t', 'c']]
+        },
+        {
+          domain: 'silent', tier: 1, word: 'write',
+          distractors: ['rite', 'wryte', 'writ'],
+          sentence: 'Please ___ your name at the top of the page.',
+          hint: 'Starts with silent "wr" and ends with a magic silent "e".',
+          chunks: [['wr', 'p'], ['i', 'v'], ['t', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'silent', tier: 1, word: 'climb',
+          distractors: ['clime', 'klimb', 'clim'],
+          sentence: 'Monkeys can ___ tall trees in seconds.',
+          hint: 'Ends with a silent "b" right after "m".',
+          chunks: [['cl', 'c'], ['i', 'v'], ['mb', 'p']]
+        },
+        {
+          domain: 'silent', tier: 1, word: 'knee',
+          distractors: ['nee', 'knea', 'kney'],
+          sentence: 'He wore pads to protect each ___.',
+          hint: 'Silent "k" before "n", plus double "e".',
+          chunks: [['kn', 'p'], ['ee', 'p']]
+        },
+        {
+          domain: 'silent', tier: 1, word: 'thumb',
+          distractors: ['thum', 'thumbe', 'fumb'],
+          sentence: 'Give a ___ up if you are ready!',
+          hint: 'Starts with "th" and ends with silent "mb".',
+          chunks: [['th', 'p'], ['u', 'v'], ['mb', 'p']]
+        },
+        // --- SILENT LETTERS: TIER 2 ---
+        {
+          domain: 'silent', tier: 2, word: 'dolphin',
+          distractors: ['dolfin', 'dolfen', 'dolphen'],
+          sentence: 'A playful ___ leaped out of the blue ocean.',
+          hint: 'Uses "ph" for the /f/ sound in the second syllable.',
+          chunks: [['d', 'c'], ['o', 'v'], ['l', 'c'], ['ph', 'p'], ['i', 'v'], ['n', 'c']]
+        },
+        {
+          domain: 'silent', tier: 2, word: 'bridge',
+          distractors: ['brij', 'brigde', 'bridj'],
+          sentence: 'Cars drove across the long steel ___.',
+          hint: 'Uses "-dge" after a short vowel "i" to make the /j/ sound.',
+          chunks: [['br', 'c'], ['i', 'v'], ['dge', 'p']]
+        },
+        {
+          domain: 'silent', tier: 2, word: 'laugh',
+          distractors: ['laff', 'laf', 'laughe'],
+          sentence: 'The silly joke made everyone ___.',
+          hint: 'Uses "au" in the middle and "gh" for the /f/ sound at the end.',
+          chunks: [['l', 'c'], ['au', 'p'], ['gh', 'p']]
+        },
+        {
+          domain: 'silent', tier: 2, word: 'wrong',
+          distractors: ['rong', 'wrang', 'wronge'],
+          sentence: 'Oops, we took the ___ turn on the trail!',
+          hint: 'Starts with silent "wr" and ends with "-ng".',
+          chunks: [['wr', 'p'], ['o', 'v'], ['ng', 'p']]
+        },
+        {
+          domain: 'silent', tier: 2, word: 'pencil',
+          distractors: ['pensil', 'pensel', 'pencel'],
+          sentence: 'Sharpen your ___ before math class.',
+          hint: 'Uses a soft "c" (followed by "i") for the /s/ sound.',
+          chunks: [['p', 'c'], ['e', 'v'], ['n', 'c'], ['c', 'c'], ['i', 'v'], ['l', 'c']]
+        },
+        // --- SILENT LETTERS: TIER 3 ---
+        {
+          domain: 'silent', tier: 3, word: 'science',
+          distractors: ['siense', 'sciense', 'sience'],
+          sentence: 'Our ___ class built a baking soda volcano.',
+          hint: 'Starts with "sc-" (silent c) and ends with soft "-ce".',
+          chunks: [['sc', 'p'], ['i', 'v'], ['e', 'v'], ['n', 'c'], ['c', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'silent', tier: 3, word: 'island',
+          distractors: ['iland', 'islend', 'eyeland'],
+          sentence: 'The pirate map showed treasure on a tiny ___.',
+          hint: 'Has a silent "s" right after "i" — think "is-land".',
+          chunks: [['i', 'v'], ['s', 'c'], ['l', 'c'], ['a', 'v'], ['nd', 'c']]
+        },
+        {
+          domain: 'silent', tier: 3, word: 'answer',
+          distractors: ['anser', 'ansur', 'answere'],
+          sentence: 'Check your ___ twice before blasting off.',
+          hint: 'Has a silent "w" before "-er"!',
+          chunks: [['a', 'v'], ['ns', 'c'], ['w', 'c'], ['er', 'p']]
+        },
+        {
+          domain: 'silent', tier: 3, word: 'listen',
+          distractors: ['lisen', 'liston', 'lissen'],
+          sentence: 'Stop and ___ for the rocket countdown.',
+          hint: 'Has a silent "t" in the middle — like "list" + "en".',
+          chunks: [['l', 'c'], ['i', 'v'], ['st', 'c'], ['e', 'v'], ['n', 'c']]
+        },
+        {
+          domain: 'silent', tier: 3, word: 'knowledge',
+          distractors: ['nowlege', 'knoledge', 'knowlege'],
+          sentence: 'Reading books grows your ___ every day.',
+          hint: 'Starts with "know" and ends with "-ledge" (silent d in -dge).',
+          chunks: [['kn', 'p'], ['ow', 'p'], ['l', 'c'], ['e', 'v'], ['dge', 'p']]
+        },
+
+        // --- PREFIXES & SUFFIXES: TIER 1 ---
+        {
+          domain: 'affixes', tier: 1, word: 'careful',
+          distractors: ['carefull', 'carful', 'cairful'],
+          sentence: 'Be ___ when carrying the glass beaker.',
+          hint: 'Base word "care" + suffix "-ful" (only ONE "l" in -ful!).',
+          chunks: [['c', 'c'], ['a', 'v'], ['r', 'c'], ['e', 'v'], ['f', 'c'], ['u', 'v'], ['l', 'c']]
+        },
+        {
+          domain: 'affixes', tier: 1, word: 'hopping',
+          distractors: ['hoping', 'hoppng', 'hoppeing'],
+          sentence: 'The kangaroo was ___ across the field.',
+          hint: 'Short vowel "o" in "hop" means you DOUBLE the "p" before "-ing".',
+          chunks: [['h', 'c'], ['o', 'v'], ['pp', 'c'], ['ing', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 1, word: 'unhappy',
+          distractors: ['unhapy', 'inhappy', 'onhappy'],
+          sentence: 'The rainy day made the campers ___.',
+          hint: 'Prefix "un-" (meaning not) + "happy" (keep both p\'s!).',
+          chunks: [['u', 'v'], ['n', 'c'], ['h', 'c'], ['a', 'v'], ['pp', 'c'], ['y', 'v']]
+        },
+        {
+          domain: 'affixes', tier: 1, word: 'replay',
+          distractors: ['repley', 'riplay', 'replai'],
+          sentence: 'Let’s watch the instant ___ of that awesome goal!',
+          hint: 'Prefix "re-" (again) + "play" (uses -ay at the end).',
+          chunks: [['r', 'c'], ['e', 'v'], ['pl', 'c'], ['ay', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 1, word: 'helpful',
+          distractors: ['helpfull', 'halpful', 'helpfel'],
+          sentence: 'Thank you for being so ___ today!',
+          hint: 'Base word "help" + "-ful" (one "l").',
+          chunks: [['h', 'c'], ['e', 'v'], ['l', 'c'], ['p', 'c'], ['f', 'c'], ['u', 'v'], ['l', 'c']]
+        },
+        // --- PREFIXES & SUFFIXES: TIER 2 ---
+        {
+          domain: 'affixes', tier: 2, word: 'station',
+          distractors: ['stasion', 'stayshun', 'staton'],
+          sentence: 'Astronauts live on the International Space ___.',
+          hint: 'Ends with "-tion" making the /shun/ sound.',
+          chunks: [['st', 'c'], ['a', 'v'], ['tion', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 2, word: 'exciting',
+          distractors: ['exciteing', 'exiting', 'eksiting'],
+          sentence: 'The roller coaster ride was super ___!',
+          hint: 'Drop the silent "e" on "excite" before adding "-ing".',
+          chunks: [['e', 'v'], ['x', 'c'], ['c', 'c'], ['i', 'v'], ['t', 'c'], ['ing', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 2, word: 'wonderful',
+          distractors: ['wonderfull', 'wunderful', 'wonderfil'],
+          sentence: 'We had a ___ time at the museum.',
+          hint: 'Starts with "won-" (not "wun-") and ends with single-L "-ful".',
+          chunks: [['w', 'c'], ['o', 'v'], ['nd', 'c'], ['er', 'p'], ['f', 'c'], ['u', 'v'], ['l', 'c']]
+        },
+        {
+          domain: 'affixes', tier: 2, word: 'smiling',
+          distractors: ['smileing', 'smilling', 'smileng'],
+          sentence: 'Everyone was ___ for the team photo.',
+          hint: 'Drop the silent "e" from "smile" before adding "-ing".',
+          chunks: [['sm', 'c'], ['i', 'v'], ['l', 'c'], ['ing', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 2, word: 'hoping',
+          distractors: ['hopping', 'hopeing', 'hopeng'],
+          sentence: 'I am ___ for clear skies tonight to see the stars.',
+          hint: 'Long vowel "o" in "hope": drop the "e" and use ONE "p" before "-ing".',
+          chunks: [['h', 'c'], ['o', 'v'], ['p', 'c'], ['ing', 'p']]
+        },
+        // --- PREFIXES & SUFFIXES: TIER 3 ---
+        {
+          domain: 'affixes', tier: 3, word: 'disappear',
+          distractors: ['dissapear', 'disapear', 'dissappear'],
+          sentence: 'Watch the magician make the coin ___!',
+          hint: 'Prefix "dis-" (1 s) + "appear" (2 p\'s) + "-ear".',
+          chunks: [['d', 'c'], ['i', 'v'], ['s', 'c'], ['a', 'v'], ['pp', 'c'], ['ear', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 3, word: 'attention',
+          distractors: ['atention', 'attension', 'attenshun'],
+          sentence: 'Pay close ___ to the coach’s directions.',
+          hint: 'Double "t" at the start ("att-") and "-tion" at the end.',
+          chunks: [['a', 'v'], ['tt', 'c'], ['e', 'v'], ['n', 'c'], ['tion', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 3, word: 'happiness',
+          distractors: ['happyness', 'hapiness', 'happines'],
+          sentence: 'Winning the game brought huge ___ to the team.',
+          hint: 'Change the "y" in "happy" to "i" before adding "-ness".',
+          chunks: [['h', 'c'], ['a', 'v'], ['pp', 'c'], ['i', 'v'], ['n', 'c'], ['e', 'v'], ['ss', 'c']]
+        },
+        {
+          domain: 'affixes', tier: 3, word: 'impossible',
+          distractors: ['imposible', 'inpossible', 'impossable'],
+          sentence: 'Nothing is ___ when you keep practicing!',
+          hint: 'Prefix "im-" + "possible" (double "s", ends in "-ible").',
+          chunks: [['i', 'v'], ['m', 'c'], ['p', 'c'], ['o', 'v'], ['ss', 'c'], ['i', 'v'], ['ble', 'p']]
+        },
+        {
+          domain: 'affixes', tier: 3, word: 'adventure',
+          distractors: ['adventcher', 'advencher', 'advanture'],
+          sentence: 'Exploring the cave was an amazing ___.',
+          hint: 'Ends with "-ture" making the /cher/ sound (like "picture").',
+          chunks: [['a', 'v'], ['dv', 'c'], ['e', 'v'], ['n', 'c'], ['ture', 'p']]
+        },
+
+        // --- HOMOPHONES: TIER 1 ---
+        {
+          domain: 'homophones', tier: 1, word: 'there',
+          distractors: ['their', 'they\'re', 'thair'],
+          sentence: 'Put your backpack over ___ by the door.',
+          hint: 'Points to a place! Notice "here" is hidden inside "t-here".',
+          chunks: [['th', 'p'], ['e', 'v'], ['r', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'homophones', tier: 1, word: 'their',
+          distractors: ['there', 'they\'re', 'thier'],
+          sentence: 'The players put on ___ hockey helmets.',
+          hint: 'Shows ownership — the helmets belong to THEM.',
+          chunks: [['th', 'p'], ['ei', 'p'], ['r', 'c']]
+        },
+        {
+          domain: 'homophones', tier: 1, word: 'too',
+          distractors: ['to', 'two', 'tu'],
+          sentence: 'That backpack is way ___ heavy to carry!',
+          hint: 'Means "extra" or "also" — it has an extra "o"!',
+          chunks: [['t', 'c'], ['oo', 'p']]
+        },
+        {
+          domain: 'homophones', tier: 1, word: 'hear',
+          distractors: ['here', 'heer', 'heir'],
+          sentence: 'Can you ___ the crickets chirping outside?',
+          hint: 'Think of your EAR — "h-ear" is for listening!',
+          chunks: [['h', 'c'], ['ear', 'p']]
+        },
+        {
+          domain: 'homophones', tier: 1, word: 'right',
+          distractors: ['write', 'rite', 'wright'],
+          sentence: 'Turn ___ at the next corner to find the park.',
+          hint: 'Means a direction or "correct" (uses "-igh").',
+          chunks: [['r', 'c'], ['igh', 'p'], ['t', 'c']]
+        },
+        // --- HOMOPHONES: TIER 2 ---
+        {
+          domain: 'homophones', tier: 2, word: 'they\'re',
+          distractors: ['their', 'there', 'thay\'re'],
+          sentence: 'Hurry up, ___ already boarding the spaceship!',
+          hint: 'Short for "they are" — always needs an apostrophe!',
+          chunks: [['th', 'p'], ['ey', 'p'], ['\'r', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'homophones', tier: 2, word: 'your',
+          distractors: ['you\'re', 'yore', 'yur'],
+          sentence: 'Don’t forget ___ water bottle on the bench.',
+          hint: 'Shows ownership (belongs to you), NOT "you are".',
+          chunks: [['y', 'c'], ['our', 'p']]
+        },
+        {
+          domain: 'homophones', tier: 2, word: 'piece',
+          distractors: ['peace', 'peice', 'peece'],
+          sentence: 'May I have a ___ of warm apple pie?',
+          hint: 'A "pie-ce" of pie! Starts with "pie".',
+          chunks: [['p', 'c'], ['ie', 'p'], ['c', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'homophones', tier: 2, word: 'through',
+          distractors: ['threw', 'thru', 'throo'],
+          sentence: 'The comet zoomed ___ the asteroid belt.',
+          hint: 'Means passing from one side to the other (not throwing a ball).',
+          chunks: [['th', 'p'], ['r', 'c'], ['ough', 'p']]
+        },
+        {
+          domain: 'homophones', tier: 2, word: 'whole',
+          distractors: ['hole', 'whol', 'hoal'],
+          sentence: 'We ate the ___ pizza after our game!',
+          hint: 'Means "all of it" — starts with silent "wh".',
+          chunks: [['wh', 'p'], ['o', 'v'], ['l', 'c'], ['e', 'v']]
+        },
+        // --- HOMOPHONES: TIER 3 ---
+        {
+          domain: 'homophones', tier: 3, word: 'weather',
+          distractors: ['whether', 'wether', 'weathur'],
+          sentence: 'Check the ___ forecast before our camping trip.',
+          hint: 'Rain, sun, or snow! Uses "ea" after "w".',
+          chunks: [['w', 'c'], ['ea', 'p'], ['th', 'p'], ['er', 'p']]
+        },
+        {
+          domain: 'homophones', tier: 3, word: 'whether',
+          distractors: ['weather', 'wheather', 'wether'],
+          sentence: 'I can’t decide ___ to read or play outside.',
+          hint: 'Used for choices ("if"), starts with "wh-" and has no "a".',
+          chunks: [['wh', 'p'], ['e', 'v'], ['th', 'p'], ['er', 'p']]
+        },
+        {
+          domain: 'homophones', tier: 3, word: 'principal',
+          distractors: ['principle', 'principel', 'prinsipal'],
+          sentence: 'Our school ___ announced the reading challenge.',
+          hint: 'The head of a school is your "pal" — ends in "-pal"!',
+          chunks: [['pr', 'c'], ['i', 'v'], ['n', 'c'], ['c', 'c'], ['i', 'v'], ['p', 'c'], ['a', 'v'], ['l', 'c']]
+        },
+        {
+          domain: 'homophones', tier: 3, word: 'stationary',
+          distractors: ['stationery', 'stasionary', 'stationerry'],
+          sentence: 'The satellite stayed ___ above the same city.',
+          hint: 'Means standing still — "stAy" has an "A", so "-ary"!',
+          chunks: [['st', 'c'], ['a', 'v'], ['tion', 'p'], ['ar', 'p'], ['y', 'v']]
+        },
+        {
+          domain: 'homophones', tier: 3, word: 'accept',
+          distractors: ['except', 'akcept', 'axcept'],
+          sentence: 'She stepped up to ___ the championship trophy.',
+          hint: 'Means "to receive or agree" — starts with "ac-".',
+          chunks: [['a', 'v'], ['cc', 'c'], ['e', 'v'], ['pt', 'c']]
+        },
+
+        // --- R-CONTROLLED & DOUBLES: TIER 1 ---
+        {
+          domain: 'rcontrolled', tier: 1, word: 'turtle',
+          distractors: ['tirtle', 'tertle', 'turtel'],
+          sentence: 'A green ___ sunbathed on the mossy log.',
+          hint: 'Uses "ur" for the /er/ sound and ends with "-le".',
+          chunks: [['t', 'c'], ['ur', 'p'], ['t', 'c'], ['le', 'p']]
+        },
+        {
+          domain: 'rcontrolled', tier: 1, word: 'purple',
+          distractors: ['perple', 'pirple', 'purpel'],
+          sentence: 'We mixed red and blue paint to make ___.',
+          hint: 'Uses "ur" in the first syllable and "-le" at the end.',
+          chunks: [['p', 'c'], ['ur', 'p'], ['p', 'c'], ['le', 'p']]
+        },
+        {
+          domain: 'rcontrolled', tier: 1, word: 'middle',
+          distractors: ['midle', 'middel', 'meddle'],
+          sentence: 'The referee dropped the puck in the ___ of the ice.',
+          hint: 'Short vowel "i" means DOUBLE "d" before "-le".',
+          chunks: [['m', 'c'], ['i', 'v'], ['dd', 'c'], ['le', 'p']]
+        },
+        {
+          domain: 'rcontrolled', tier: 1, word: 'summer',
+          distractors: ['sumer', 'sommer', 'summur'],
+          sentence: 'We love swimming at the lake every ___.',
+          hint: 'Short vowel "u" followed by double "m" and "-er".',
+          chunks: [['s', 'c'], ['u', 'v'], ['mm', 'c'], ['er', 'p']]
+        },
+        {
+          domain: 'rcontrolled', tier: 1, word: 'circle',
+          distractors: ['sercle', 'surcle', 'circel'],
+          sentence: 'Draw a neat ___ around the correct answer.',
+          hint: 'Soft "c" + "ir" + "-cle" at the end.',
+          chunks: [['c', 'c'], ['ir', 'p'], ['c', 'c'], ['le', 'p']]
+        },
+        // --- R-CONTROLLED & DOUBLES: TIER 2 ---
+        {
+          domain: 'rcontrolled', tier: 2, word: 'different',
+          distractors: ['diferent', 'diffrent', 'differant'],
+          sentence: 'Every snowflake has a ___ crystal pattern.',
+          hint: 'Double "f" in the middle, and don\'t forget the "er" syllable!',
+          chunks: [['d', 'c'], ['i', 'v'], ['ff', 'c'], ['er', 'p'], ['e', 'v'], ['nt', 'c']]
+        },
+        {
+          domain: 'rcontrolled', tier: 2, word: 'surprise',
+          distractors: ['suprise', 'surprize', 'serprise'],
+          sentence: 'We planned a ___ birthday party for Mom.',
+          hint: 'Don\'t drop the first "r" ("sur-"), and it ends with "-se".',
+          chunks: [['s', 'c'], ['ur', 'p'], ['pr', 'c'], ['i', 'v'], ['s', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'rcontrolled', tier: 2, word: 'library',
+          distractors: ['libary', 'librery', 'liberry'],
+          sentence: 'I checked out three space books from the ___.',
+          hint: 'Say both R\'s clearly: "li-BRAR-y"!',
+          chunks: [['l', 'c'], ['i', 'v'], ['br', 'c'], ['ar', 'p'], ['y', 'v']]
+        },
+        {
+          domain: 'rcontrolled', tier: 2, word: 'squirrel',
+          distractors: ['squirl', 'squrrel', 'squirel'],
+          sentence: 'A busy ___ buried acorns under the oak tree.',
+          hint: 'Starts with "squ-", uses "ir", and has a double "r"!',
+          chunks: [['squ', 'p'], ['ir', 'p'], ['r', 'c'], ['e', 'v'], ['l', 'c']]
+        },
+        {
+          domain: 'rcontrolled', tier: 2, word: 'morning',
+          distractors: ['mourning', 'morneng', 'murning'],
+          sentence: 'The sun rises in the east every ___.',
+          hint: 'Uses "or" (not "our") + "-ning".',
+          chunks: [['m', 'c'], ['or', 'p'], ['n', 'c'], ['ing', 'p']]
+        },
+        // --- R-CONTROLLED & DOUBLES: TIER 3 ---
+        {
+          domain: 'rcontrolled', tier: 3, word: 'tomorrow',
+          distractors: ['tommorow', 'tomorow', 'tomarrow'],
+          sentence: 'Our field trip to the planetarium is ___!',
+          hint: 'ONE "m" and TWO "r"\'s: to-m-o-rr-ow.',
+          chunks: [['t', 'c'], ['o', 'v'], ['m', 'c'], ['or', 'p'], ['r', 'c'], ['ow', 'p']]
+        },
+        {
+          domain: 'rcontrolled', tier: 3, word: 'necessary',
+          distractors: ['neccessary', 'necesary', 'neccesary'],
+          sentence: 'A spacesuit is ___ for walking on the moon.',
+          hint: 'Like a shirt: 1 Collar (c) and 2 Sleeves (s): ne-c-e-ss-ary!',
+          chunks: [['n', 'c'], ['e', 'v'], ['c', 'c'], ['e', 'v'], ['ss', 'c'], ['ar', 'p'], ['y', 'v']]
+        },
+        {
+          domain: 'rcontrolled', tier: 3, word: 'separate',
+          distractors: ['seperate', 'sepparate', 'separete'],
+          sentence: 'Please ___ the recycling from the trash.',
+          hint: 'There is "a rat" inside sep-A-RAT-e!',
+          chunks: [['s', 'c'], ['e', 'v'], ['p', 'c'], ['ar', 'p'], ['a', 'v'], ['t', 'c'], ['e', 'v']]
+        },
+        {
+          domain: 'rcontrolled', tier: 3, word: 'calendar',
+          distractors: ['calender', 'calandar', 'calindar'],
+          sentence: 'Mark the rocket launch date on your ___.',
+          hint: 'Ends with "-ar" (not "-er").',
+          chunks: [['c', 'c'], ['a', 'v'], ['l', 'c'], ['e', 'v'], ['nd', 'c'], ['ar', 'p']]
+        },
+        {
+          domain: 'rcontrolled', tier: 3, word: 'February',
+          distractors: ['Febuary', 'Feburary', 'Febrary'],
+          sentence: 'Winter can still be snowy in ___.',
+          hint: 'Capital F, and remember the hidden "r": Feb-RU-ary!',
+          chunks: [['F', 'c'], ['e', 'v'], ['br', 'c'], ['u', 'v'], ['ar', 'p'], ['y', 'v']]
+        }
+      ];
+
+      // =========================================================================
+      // 2. GAME STATE & PERSISTENCE
+      // =========================================================================
+      const STORAGE_KEY = 'galaxy_word_blaster_v1';
+      const MASTERY_GOAL = 4;
+
+      const defaultProgress = () => ({
+        score: 0,
+        bestStreak: 0,
+        domains: {
+          vowels: { tier: 1, progress: 0, mastered: 0 },
+          silent: { tier: 1, progress: 0, mastered: 0 },
+          affixes: { tier: 1, progress: 0, mastered: 0 },
+          homophones: { tier: 1, progress: 0, mastered: 0 },
+          rcontrolled: { tier: 1, progress: 0, mastered: 0 }
+        }
+      });
+
+      let saved = defaultProgress();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.domains) {
+            saved = { ...defaultProgress(), ...parsed, domains: { ...defaultProgress().domains, ...parsed.domains } };
+          }
+        }
+      } catch (e) { /* ignore storage errors */ }
+
+      function saveProgress() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        } catch (e) { /* ignore */ }
+      }
+
+      const state = {
+        mode: 'mixed',
+        topic: 'all',
+        pace: 'relaxed',
+        muted: false,
+        streak: 0,
+        inGame: false,
+        answered: false,
+        currentItem: null,
+        currentQuestionMode: 'sentence',
+        currentChoices: [],
+        recentWords: [],
+        timerId: null,
+        timeLeft: 20,
+        turnCounter: 0,
+        typedWord: ''
+      };
+
+      // =========================================================================
+      // 3. WEB AUDIO SFX & SPEECH SYNTHESIS
+      // =========================================================================
+      let audioCtx = null;
+      function ensureAudioCtx() {
+        if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, duration, type = 'sine', delay = 0, vol = 0.14) {
+        if (state.muted) return;
+        try {
+          ensureAudioCtx();
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + delay);
+          osc.stop(audioCtx.currentTime + delay + duration);
+        } catch (e) { /* ignore */ }
+      }
+
+      function sfxCorrect() {
+        playTone(523.25, 0.12, 'triangle', 0, 0.16);
+        playTone(659.25, 0.12, 'triangle', 0.08, 0.16);
+        playTone(783.99, 0.22, 'triangle', 0.16, 0.18);
+      }
+
+      function sfxWrong() {
+        playTone(240, 0.16, 'sawtooth', 0, 0.08);
+        playTone(190, 0.22, 'sawtooth', 0.12, 0.08);
+      }
+
+      function sfxWarp() {
+        [523, 659, 784, 1046].forEach((f, idx) => {
+          playTone(f, 0.18, 'triangle', idx * 0.09, 0.18);
+        });
+      }
+
+      function speakText(text, rate = 0.92) {
+        if (state.muted) return false;
+        if (!('speechSynthesis' in window)) return false;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'en-US';
+          utter.rate = rate;
+          utter.pitch = 1.02;
+          const voices = window.speechSynthesis.getVoices();
+          const preferred = voices.find(v => v.lang.startsWith('en') && v.localService) || voices.find(v => v.lang.startsWith('en'));
+          if (preferred) utter.voice = preferred;
+          window.speechSynthesis.speak(utter);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      // =========================================================================
+      // 4. DOM REFERENCES
+      // =========================================================================
+      const el = {
+        screenStart: document.getElementById('screen-start'),
+        screenGame: document.getElementById('screen-game'),
+        hudStats: document.getElementById('hud-stats'),
+        scoreVal: document.getElementById('score-val'),
+        streakVal: document.getElementById('streak-val'),
+        btnPause: document.getElementById('btn-pause'),
+        btnMute: document.getElementById('btn-mute'),
+        btnFullscreen: document.getElementById('btn-fullscreen'),
+        btnSkillMap: document.getElementById('btn-skill-map'),
+        btnLaunch: document.getElementById('btn-launch'),
+
+        domainBadge: document.getElementById('domain-badge'),
+        tierBadge: document.getElementById('tier-badge'),
+        tierProgressText: document.getElementById('tier-progress-text'),
+        tierProgressBar: document.getElementById('tier-progress-bar'),
+        timerWrap: document.getElementById('timer-wrap'),
+        timerVal: document.getElementById('timer-val'),
+
+        questionCard: document.getElementById('question-card'),
+        questionModeTag: document.getElementById('question-mode-tag'),
+        btnHint: document.getElementById('btn-hint'),
+        sentencePromptBox: document.getElementById('sentence-prompt-box'),
+        sentenceText: document.getElementById('sentence-text'),
+        sentenceAudioBar: document.getElementById('sentence-audio-bar'),
+        btnReadSentence: document.getElementById('btn-read-sentence'),
+
+        audioPromptBox: document.getElementById('audio-prompt-box'),
+        btnSpeakWord: document.getElementById('btn-speak-word'),
+        btnSpeakSlow: document.getElementById('btn-speak-slow'),
+        btnSpeakSentence: document.getElementById('btn-speak-sentence'),
+        audioFallbackClue: document.getElementById('audio-fallback-clue'),
+
+        hintBox: document.getElementById('hint-box'),
+        hintText: document.getElementById('hint-text'),
+        choicesGrid: document.getElementById('choices-grid'),
+        keyboardArea: document.getElementById('keyboard-area'),
+        typedDisplayBox: document.getElementById('typed-display-box'),
+        typedWordText: document.getElementById('typed-word-text'),
+        typedCursor: document.getElementById('typed-cursor'),
+        qwertyBoard: document.getElementById('qwerty-board'),
+        btnKbClear: document.getElementById('btn-kb-clear'),
+        btnKbSubmit: document.getElementById('btn-kb-submit'),
+
+        feedbackBox: document.getElementById('feedback-box'),
+        feedbackTitle: document.getElementById('feedback-title'),
+        feedbackDetail: document.getElementById('feedback-detail'),
+        montessoriBreakdown: document.getElementById('montessori-breakdown'),
+        btnNext: document.getElementById('btn-next'),
+
+        modalWarp: document.getElementById('modal-warp'),
+        warpTitle: document.getElementById('warp-title'),
+        warpDesc: document.getElementById('warp-desc'),
+        btnWarpContinue: document.getElementById('btn-warp-continue'),
+
+        modalSkills: document.getElementById('modal-skills'),
+        skillMapList: document.getElementById('skill-map-list'),
+        btnCloseSkills: document.getElementById('btn-close-skills'),
+        btnSkillsDone: document.getElementById('btn-skills-done'),
+        btnResetProgress: document.getElementById('btn-reset-progress'),
+
+        modalPause: document.getElementById('modal-pause'),
+        btnResume: document.getElementById('btn-resume'),
+        btnPauseSkills: document.getElementById('btn-pause-skills'),
+        btnBackStart: document.getElementById('btn-back-start')
+      };
+
+      // =========================================================================
+      // 5. START SCREEN PILL SELECTION
+      // =========================================================================
+      function updatePillStyles() {
+        document.querySelectorAll('.mode-pill').forEach(btn => {
+          const active = btn.dataset.mode === state.mode;
+          btn.className = 'mode-pill px-3 py-3 rounded-2xl border text-left transition flex sm:flex-col items-center sm:items-start gap-2.5 sm:gap-1 ' +
+            (active
+              ? 'bg-sky-500/25 border-sky-400 text-white shadow-md'
+              : 'bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70');
+        });
+
+        document.querySelectorAll('.topic-pill').forEach(btn => {
+          const active = btn.dataset.topic === state.topic;
+          btn.className = 'topic-pill px-3.5 py-2 rounded-xl border text-xs sm:text-sm transition ' +
+            (active
+              ? 'font-bold bg-indigo-500/30 border-indigo-400 text-white shadow-sm'
+              : 'font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70');
+        });
+
+        document.querySelectorAll('.pace-pill').forEach(btn => {
+          const active = btn.dataset.pace === state.pace;
+          btn.className = 'pace-pill px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition ' +
+            (active
+              ? 'font-bold bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-sm'
+              : 'font-semibold bg-slate-800/70 border-slate-600/50 text-slate-200 hover:bg-slate-700/70');
+        });
+      }
+
+      document.querySelectorAll('.mode-pill').forEach(btn => {
+        btn.addEventListener('click', () => { state.mode = btn.dataset.mode; updatePillStyles(); });
+      });
+      document.querySelectorAll('.topic-pill').forEach(btn => {
+        btn.addEventListener('click', () => { state.topic = btn.dataset.topic; updatePillStyles(); });
+      });
+      document.querySelectorAll('.pace-pill').forEach(btn => {
+        btn.addEventListener('click', () => { state.pace = btn.dataset.pace; updatePillStyles(); });
+      });
+
+      // =========================================================================
+      // 6. ADAPTIVE QUESTION PICKER & RENDERER
+      // =========================================================================
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function pickNextQuestion() {
+        let targetDomainId = state.topic;
+        if (targetDomainId === 'all') {
+          const candidates = DOMAINS.map(d => ({
+            id: d.id,
+            tier: saved.domains[d.id].tier,
+            mastered: saved.domains[d.id].mastered
+          }));
+          const unmastered = candidates.filter(c => !(c.tier === 3 && c.mastered >= MASTERY_GOAL));
+          const pool = unmastered.length ? unmastered : candidates;
+          pool.sort((a, b) => a.tier - b.tier);
+          const minTier = pool[0].tier;
+          const lowest = pool.filter(p => p.tier <= minTier + 1);
+          targetDomainId = lowest[Math.floor(Math.random() * lowest.length)].id;
+        }
+
+        const currentTier = saved.domains[targetDomainId].tier;
+        let matching = WORD_BANK.filter(w => w.domain === targetDomainId && w.tier === currentTier && !state.recentWords.includes(w.word));
+        if (matching.length === 0) {
+          matching = WORD_BANK.filter(w => w.domain === targetDomainId && w.tier === currentTier);
+        }
+        const item = matching[Math.floor(Math.random() * matching.length)];
+        state.recentWords.push(item.word);
+        if (state.recentWords.length > 8) state.recentWords.shift();
+
+        state.turnCounter++;
+        if (state.mode === 'mixed') {
+          state.currentQuestionMode = (state.turnCounter % 2 === 1 || item.domain === 'homophones') ? 'sentence' : 'audio';
+        } else {
+          state.currentQuestionMode = state.mode;
+        }
+
+        state.currentItem = item;
+        state.currentChoices = shuffle([item.word, ...item.distractors]);
+      }
+
+      function renderHUD() {
+        el.scoreVal.textContent = saved.score;
+        el.streakVal.textContent = state.streak;
+
+        if (!state.currentItem) return;
+        const domObj = DOMAINS.find(d => d.id === state.currentItem.domain);
+        const domState = saved.domains[state.currentItem.domain];
+
+        el.domainBadge.textContent = `${domObj.icon} ${domObj.name}`;
+        el.tierBadge.textContent = `Tier ${domState.tier} / 3`;
+
+        const pct = Math.min(100, Math.round((domState.progress / MASTERY_GOAL) * 100));
+        el.tierProgressText.textContent = `${Math.min(domState.progress, MASTERY_GOAL)}/${MASTERY_GOAL}`;
+        el.tierProgressBar.style.width = `${pct}%`;
+      }
+
+      function renderSentenceHTML(sentence, filledWord, isCorrect) {
+        const parts = sentence.split('___');
+        if (parts.length < 2) return sentence;
+        if (!filledWord) {
+          return `${parts[0]}<span class="inline-block min-w-[90px] border-b-4 border-sky-400 text-sky-300 px-2 mx-1">______</span>${parts[1]}`;
+        }
+        const colorCls = isCorrect ? 'text-emerald-300 border-emerald-400' : 'text-amber-300 border-amber-400';
+        return `${parts[0]}<span class="inline-block border-b-4 ${colorCls} px-2 mx-1 font-black">${filledWord}</span>${parts[1]}`;
+      }
+
+      function clearTimer() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+      }
+
+      function startTimer() {
+        clearTimer();
+        if (state.pace !== 'arcade') {
+          el.timerWrap.classList.add('hidden');
+          el.timerWrap.classList.remove('flex');
+          return;
+        }
+        state.timeLeft = 20;
+        el.timerVal.textContent = state.timeLeft;
+        el.timerWrap.classList.remove('hidden');
+        el.timerWrap.classList.add('flex');
+
+        state.timerId = setInterval(() => {
+          if (!state.inGame || state.answered) return;
+          state.timeLeft--;
+          el.timerVal.textContent = Math.max(0, state.timeLeft);
+          if (state.timeLeft <= 0) {
+            clearTimer();
+            handleChoice(null);
+          }
+        }, 1000);
+      }
+
+      function renderQuestion() {
+        state.answered = false;
+        const item = state.currentItem;
+        renderHUD();
+
+        el.hintBox.classList.add('hidden');
+        el.feedbackBox.classList.add('hidden');
+        el.audioFallbackClue.classList.add('hidden');
+        el.questionCard.classList.remove('shake-anim');
+
+        if (state.currentQuestionMode === 'sentence') {
+          el.questionModeTag.textContent = '📝 Sentence Spotter';
+          el.sentencePromptBox.classList.remove('hidden');
+          el.sentenceAudioBar.classList.remove('hidden');
+          el.audioPromptBox.classList.add('hidden');
+          el.audioPromptBox.classList.remove('flex');
+          el.sentenceText.innerHTML = renderSentenceHTML(item.sentence, null, false);
+        } else {
+          el.questionModeTag.textContent = state.currentQuestionMode === 'keyboard'
+            ? '⌨️ Keyboard Level'
+            : '🔊 Listen & Choose';
+          el.sentencePromptBox.classList.add('hidden');
+          el.sentenceAudioBar.classList.add('hidden');
+          el.audioPromptBox.classList.remove('hidden');
+          el.audioPromptBox.classList.add('flex');
+
+          const spoke = speakText(item.word, 0.9);
+          if (!spoke || state.muted) {
+            el.audioFallbackClue.textContent = `Clue: "${item.sentence.replace('___', '_____')}"`;
+            el.audioFallbackClue.classList.remove('hidden');
+          }
+        }
+
+        if (state.currentQuestionMode === 'keyboard') {
+          el.choicesGrid.classList.add('hidden');
+          el.keyboardArea.classList.remove('hidden');
+          el.keyboardArea.classList.add('flex');
+          state.typedWord = '';
+          updateTypedDisplay();
+          renderQwertyBoard(false);
+        } else {
+          el.keyboardArea.classList.add('hidden');
+          el.keyboardArea.classList.remove('flex');
+          el.choicesGrid.classList.remove('hidden');
+          el.choicesGrid.innerHTML = '';
+          state.currentChoices.forEach((choice, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.word = choice;
+            btn.className = 'choice-btn min-h-[62px] sm:min-h-[68px] px-4 py-3 rounded-2xl bg-slate-800/85 hover:bg-slate-700/90 border-2 border-slate-600/60 hover:border-sky-400/70 text-white font-extrabold text-xl sm:text-2xl tracking-wide flex items-center justify-between gap-3 shadow-md';
+            btn.innerHTML = `
+              <span class="w-7 h-7 rounded-lg bg-slate-900/80 border border-slate-600/60 text-xs font-bold text-slate-400 flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="flex-1 text-center">${choice}</span>
+              <span class="w-7 shrink-0"></span>
+            `;
+            btn.addEventListener('click', () => handleChoice(choice));
+            el.choicesGrid.appendChild(btn);
+          });
+        }
+
+        startTimer();
+      }
+
+      function renderMontessoriChunks(chunks) {
+        return chunks.map(([txt, type]) => {
+          const cls = type === 'v' ? 'm-vowel' : (type === 'p' ? 'm-phonogram' : 'm-consonant');
+          return `<span class="${cls}">${txt}</span>`;
+        }).join('');
+      }
+
+      const QWERTY_ROWS = [
+        ['q','w','e','r','t','y','u','i','o','p'],
+        ['a','s','d','f','g','h','j','k','l'],
+        ['z','x','c','v','b','n','m',"'",'⌫']
+      ];
+
+      function updateTypedDisplay() {
+        el.typedWordText.textContent = state.typedWord;
+        el.typedDisplayBox.className = 'w-full max-w-md min-h-[58px] px-4 py-2.5 rounded-2xl bg-slate-900/90 border-2 border-sky-400/60 flex items-center justify-center shadow-inner';
+        el.typedCursor.classList.remove('hidden');
+      }
+
+      function renderQwertyBoard(disabled) {
+        el.qwertyBoard.innerHTML = '';
+        QWERTY_ROWS.forEach(row => {
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'flex items-center justify-center gap-1 sm:gap-1.5';
+          row.forEach(key => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.disabled = disabled;
+            const isBack = key === '⌫';
+            btn.className = (isBack ? 'px-2.5 sm:px-3.5 bg-rose-500/25 border-rose-400/50 text-rose-200 ' : 'flex-1 max-w-[42px] bg-slate-800/90 hover:bg-slate-700 border-slate-600/70 text-white ') +
+              'min-h-[44px] sm:min-h-[48px] rounded-xl border font-bold text-base sm:text-lg active:scale-95 transition flex items-center justify-center disabled:opacity-50';
+            btn.textContent = isBack ? '⌫' : key;
+            btn.addEventListener('click', () => {
+              if (state.answered) return;
+              playTone(440, 0.04, 'sine', 0, 0.05);
+              if (isBack) {
+                state.typedWord = state.typedWord.slice(0, -1);
+              } else if (state.typedWord.length < 24) {
+                state.typedWord += key;
+              }
+              updateTypedDisplay();
+            });
+            rowDiv.appendChild(btn);
+          });
+          el.qwertyBoard.appendChild(rowDiv);
+        });
+        el.btnKbClear.disabled = disabled;
+        el.btnKbSubmit.disabled = disabled;
+      }
+
+      function handleTypedSubmit() {
+        if (state.answered) return;
+        const guess = state.typedWord.trim();
+        if (!guess) return;
+        handleChoice(guess);
+      }
+
+      function handleChoice(selectedWord) {
+        if (state.answered) return;
+        state.answered = true;
+        clearTimer();
+
+        const item = state.currentItem;
+        const isKeyboard = state.currentQuestionMode === 'keyboard';
+        const isCorrect = selectedWord !== null && (
+          isKeyboard
+            ? selectedWord.trim().toLowerCase() === item.word.toLowerCase()
+            : selectedWord === item.word
+        );
+        const domState = saved.domains[item.domain];
+
+        if (isKeyboard) {
+          renderQwertyBoard(true);
+          el.typedCursor.classList.add('hidden');
+          el.typedDisplayBox.className = 'w-full max-w-md min-h-[58px] px-4 py-2.5 rounded-2xl border-2 flex items-center justify-center shadow-inner ' +
+            (isCorrect ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100' : 'bg-rose-500/25 border-rose-400 text-rose-100');
+        }
+
+        el.choicesGrid.querySelectorAll('button').forEach(btn => {
+          btn.disabled = true;
+          const w = btn.dataset.word;
+          if (w === item.word) {
+            btn.className = 'choice-btn min-h-[62px] sm:min-h-[68px] px-4 py-3 rounded-2xl bg-emerald-500/30 border-2 border-emerald-400 text-emerald-100 font-extrabold text-xl sm:text-2xl tracking-wide flex items-center justify-between gap-3 shadow-lg';
+          } else if (w === selectedWord && !isCorrect) {
+            btn.className = 'choice-btn min-h-[62px] sm:min-h-[68px] px-4 py-3 rounded-2xl bg-rose-500/30 border-2 border-rose-400 text-rose-200 font-extrabold text-xl sm:text-2xl tracking-wide flex items-center justify-between gap-3';
+          } else {
+            btn.className = 'choice-btn min-h-[62px] sm:min-h-[68px] px-4 py-3 rounded-2xl bg-slate-900/50 border-2 border-slate-700/40 text-slate-500 font-extrabold text-xl sm:text-2xl tracking-wide flex items-center justify-between gap-3 opacity-60';
+          }
+        });
+
+        if (state.currentQuestionMode === 'sentence') {
+          el.sentenceText.innerHTML = renderSentenceHTML(item.sentence, item.word, isCorrect);
+        }
+
+        let warpedToTier = null;
+        if (isCorrect) {
+          sfxCorrect();
+          state.streak++;
+          if (state.streak > saved.bestStreak) saved.bestStreak = state.streak;
+          const bonus = (state.pace === 'arcade' ? Math.max(0, state.timeLeft) : 5) + (isKeyboard ? 10 : 0);
+          saved.score += 10 + bonus + Math.min(state.streak * 2, 10);
+
+          domState.progress++;
+          if (domState.progress >= MASTERY_GOAL) {
+            if (domState.tier < 3) {
+              domState.tier++;
+              domState.progress = 0;
+              warpedToTier = domState.tier;
+            } else {
+              domState.mastered = MASTERY_GOAL;
+            }
+          }
+
+          el.feedbackBox.className = 'w-full rounded-2xl p-4 text-left pop-in bg-emerald-500/15 border border-emerald-400/40';
+          el.feedbackTitle.className = 'text-base sm:text-lg font-black text-emerald-300';
+          el.feedbackTitle.textContent = state.streak >= 3 ? `Awesome! 🔥 ${state.streak} in a row!` : 'Spot On! ⭐';
+          el.feedbackDetail.textContent = item.sentence.replace('___', item.word);
+        } else {
+          sfxWrong();
+          state.streak = 0;
+          el.questionCard.classList.add('shake-anim');
+
+          el.feedbackBox.className = 'w-full rounded-2xl p-4 text-left pop-in bg-rose-500/15 border border-rose-400/40';
+          el.feedbackTitle.className = 'text-base sm:text-lg font-black text-rose-300';
+          el.feedbackTitle.textContent = selectedWord === null ? 'Time’s Up! ⏱️' : 'Nice Try! Keep Going!';
+          el.feedbackDetail.textContent = `Correct spelling: "${item.word}" — ${item.hint}`;
+        }
+
+        el.montessoriBreakdown.innerHTML = renderMontessoriChunks(item.chunks);
+        el.feedbackBox.classList.remove('hidden');
+        saveProgress();
+        renderHUD();
+
+        if (warpedToTier !== null) {
+          setTimeout(() => {
+            sfxWarp();
+            const domObj = DOMAINS.find(d => d.id === item.domain);
+            el.warpTitle.textContent = `${domObj.icon} ${domObj.name} — Tier ${warpedToTier}!`;
+            el.warpDesc.textContent = `You mastered Tier ${warpedToTier - 1}! Engaging hyperdrive to Tier ${warpedToTier} words.`;
+            el.modalWarp.classList.remove('hidden');
+          }, 450);
+        }
+      }
+
+      // =========================================================================
+      // 7. SKILL MAP & NAVIGATION
+      // =========================================================================
+      function renderSkillMap() {
+        el.skillMapList.innerHTML = '';
+        DOMAINS.forEach(dom => {
+          const st = saved.domains[dom.id];
+          const isMaxed = st.tier === 3 && st.progress >= MASTERY_GOAL;
+          const pct = isMaxed ? 100 : Math.round((st.progress / MASTERY_GOAL) * 100);
+
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl bg-slate-800/75 border border-slate-700 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+          card.innerHTML = `
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">${dom.icon}</span>
+                <span class="font-extrabold text-white text-base">${dom.name}</span>
+                <span class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-xs font-bold">
+                  ${isMaxed ? 'Mastered! 🏆' : `Tier ${st.tier} / 3`}
+                </span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">${dom.desc}</p>
+              <div class="mt-2 w-full max-w-xs h-2 rounded-full bg-slate-900 overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-sky-400 to-emerald-400" style="width: ${pct}%"></div>
+              </div>
+            </div>
+            <button type="button" data-practice="${dom.id}" class="px-4 py-2.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-400/40 text-indigo-200 text-xs sm:text-sm font-bold shrink-0">
+              Practice This
+            </button>
+          `;
+          card.querySelector('[data-practice]').addEventListener('click', () => {
+            state.topic = dom.id;
+            updatePillStyles();
+            el.modalSkills.classList.add('hidden');
+            el.modalPause.classList.add('hidden');
+            startMission();
+          });
+          el.skillMapList.appendChild(card);
+        });
+      }
+
+      function requestFullscreenSafe() {
+        try {
+          const docEl = document.documentElement;
+          if (!document.fullscreenElement && docEl.requestFullscreen) {
+            docEl.requestFullscreen().catch(() => {});
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      function startMission() {
+        ensureAudioCtx();
+        requestFullscreenSafe();
+        state.inGame = true;
+        el.screenStart.classList.add('hidden');
+        el.screenGame.classList.remove('hidden');
+        el.screenGame.classList.add('flex');
+        el.hudStats.classList.remove('hidden');
+        el.hudStats.classList.add('flex');
+        el.btnPause.classList.remove('hidden');
+        pickNextQuestion();
+        renderQuestion();
+      }
+
+      function goToStartMenu() {
+        clearTimer();
+        state.inGame = false;
+        el.modalPause.classList.add('hidden');
+        el.screenGame.classList.add('hidden');
+        el.screenGame.classList.remove('flex');
+        el.hudStats.classList.add('hidden');
+        el.hudStats.classList.remove('flex');
+        el.btnPause.classList.add('hidden');
+        el.screenStart.classList.remove('hidden');
+      }
+
+      // =========================================================================
+      // 8. EVENT LISTENERS
+      // =========================================================================
+      el.btnLaunch.addEventListener('click', startMission);
+
+      el.btnNext.addEventListener('click', () => {
+        pickNextQuestion();
+        renderQuestion();
+      });
+
+      el.btnKbClear.addEventListener('click', () => {
+        if (state.answered) return;
+        state.typedWord = '';
+        updateTypedDisplay();
+      });
+
+      el.btnKbSubmit.addEventListener('click', handleTypedSubmit);
+
+      el.btnHint.addEventListener('click', () => {
+        if (!state.currentItem) return;
+        el.hintText.textContent = state.currentItem.hint;
+        el.hintBox.classList.remove('hidden');
+      });
+
+      el.btnSpeakWord.addEventListener('click', () => {
+        if (state.currentItem) speakText(state.currentItem.word, 0.9);
+      });
+      el.btnSpeakSlow.addEventListener('click', () => {
+        if (state.currentItem) speakText(state.currentItem.word, 0.62);
+      });
+      el.btnSpeakSentence.addEventListener('click', () => {
+        if (state.currentItem) {
+          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9);
+        }
+      });
+      el.btnReadSentence.addEventListener('click', () => {
+        if (state.currentItem) {
+          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9);
+        }
+      });
+
+      el.btnMute.addEventListener('click', () => {
+        state.muted = !state.muted;
+        el.btnMute.textContent = state.muted ? '🔇' : '🔊';
+        if (state.muted && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      });
+
+      el.btnFullscreen.addEventListener('click', () => {
+        try {
+          if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          } else {
+            requestFullscreenSafe();
+          }
+        } catch (e) {}
+      });
+
+      el.btnSkillMap.addEventListener('click', () => {
+        renderSkillMap();
+        el.modalSkills.classList.remove('hidden');
+      });
+      el.btnCloseSkills.addEventListener('click', () => el.modalSkills.classList.add('hidden'));
+      el.btnSkillsDone.addEventListener('click', () => el.modalSkills.classList.add('hidden'));
+      el.btnResetProgress.addEventListener('click', () => {
+        saved = defaultProgress();
+        state.streak = 0;
+        saveProgress();
+        renderSkillMap();
+        renderHUD();
+      });
+
+      el.btnPause.addEventListener('click', () => {
+        clearTimer();
+        el.modalPause.classList.remove('hidden');
+      });
+      el.btnResume.addEventListener('click', () => {
+        el.modalPause.classList.add('hidden');
+        if (!state.answered) startTimer();
+      });
+      el.btnPauseSkills.addEventListener('click', () => {
+        el.modalPause.classList.add('hidden');
+        renderSkillMap();
+        el.modalSkills.classList.remove('hidden');
+      });
+      el.btnBackStart.addEventListener('click', goToStartMenu);
+
+      el.btnWarpContinue.addEventListener('click', () => {
+        el.modalWarp.classList.add('hidden');
+        pickNextQuestion();
+        renderQuestion();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!state.inGame) return;
+        if (!el.modalPause.classList.contains('hidden') || !el.modalSkills.classList.contains('hidden')) return;
+
+        if (state.currentQuestionMode === 'keyboard' && !state.answered) {
+          if (e.key === 'Backspace') {
+            e.preventDefault();
+            state.typedWord = state.typedWord.slice(0, -1);
+            updateTypedDisplay();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            handleTypedSubmit();
+          } else if (/^[a-zA-Z']$/.test(e.key) && state.typedWord.length < 24) {
+            state.typedWord += e.key;
+            updateTypedDisplay();
+          }
+          return;
+        }
+
+        if (!state.answered && ['1', '2', '3', '4'].includes(e.key)) {
+          const idx = Number(e.key) - 1;
+          if (state.currentChoices[idx]) handleChoice(state.currentChoices[idx]);
+        } else if (state.answered && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          pickNextQuestion();
+          renderQuestion();
+        } else if (e.key.toLowerCase() === 'r' && state.currentItem) {
+          speakText(state.currentItem.word, 0.9);
+        } else if (e.key.toLowerCase() === 'h' && state.currentItem) {
+          el.hintText.textContent = state.currentItem.hint;
+          el.hintBox.classList.remove('hidden');
+        }
+      });
+
+      // =========================================================================
+      // 9. CANVAS STARFIELD BACKGROUND
+      // =========================================================================
+      const canvas = document.getElementById('starfield');
+      const ctx = canvas.getContext('2d');
+      let stars = [];
+
+      function resizeStarfield() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        const count = Math.min(110, Math.floor((canvas.width * canvas.height) / 11000));
+        stars = Array.from({ length: count }, () => ({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          r: Math.random() * 1.6 + 0.4,
+          speed: Math.random() * 0.25 + 0.08,
+          alpha: Math.random() * 0.65 + 0.25
+        }));
+      }
+
+      function animateStars() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        grad.addColorStop(0, '#060a1c');
+        grad.addColorStop(1, '#11193b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (const s of stars) {
+          s.y += s.speed;
+          if (s.y > canvas.height) {
+            s.y = 0;
+            s.x = Math.random() * canvas.width;
+          }
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        requestAnimationFrame(animateStars);
+      }
+
+      window.addEventListener('resize', resizeStarfield);
+      window.onload = function () {
+        resizeStarfield();
+        animateStars();
+        updatePillStyles();
+      };
+    })();
+  </script>
+</body>
+</html>
