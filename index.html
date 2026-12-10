@@ -1071,6 +1071,8 @@
       let cachedVoices = [];
       let ttsWatchdog = null;
       let ttsDelayTimer = null;
+      const audioUrlCache = {};
+      const sharedWordAudio = new Audio();
 
       function loadVoices() {
         try {
@@ -1093,17 +1095,58 @@
 
       function showAudioFallback() {
         if (!state.currentItem) return;
-        el.audioFallbackClue.textContent = `🔇 Voice unavailable on this browser — Clue: "${state.currentItem.sentence.replace('___', '_____')}"`;
+        el.audioFallbackClue.textContent = `💬 Clue: "${state.currentItem.sentence.replace('___', '_____')}"`;
         el.audioFallbackClue.classList.remove('hidden');
       }
 
-      function speakText(text, rate = 0.92, onFail = null) {
+      async function fetchWordMp3Url(word) {
+        const key = word.toLowerCase();
+        if (key in audioUrlCache) return audioUrlCache[key];
+        try {
+          const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`);
+          if (!res.ok) { audioUrlCache[key] = null; return null; }
+          const data = await res.json();
+          const phonetics = (Array.isArray(data) && data[0] && Array.isArray(data[0].phonetics)) ? data[0].phonetics : [];
+          const urls = phonetics.map(p => p && p.audio ? String(p.audio).trim() : '').filter(Boolean);
+          let chosen = urls.find(u => u.includes('-us.') || u.includes('_us_')) || urls[0] || null;
+          if (chosen && chosen.startsWith('//')) chosen = 'https:' + chosen;
+          audioUrlCache[key] = chosen;
+          return chosen;
+        } catch (e) {
+          audioUrlCache[key] = null;
+          return null;
+        }
+      }
+
+      async function playWordMp3(word, rate = 1.0, onFail = null) {
+        if (state.muted) { if (onFail) onFail(); return false; }
+        const url = await fetchWordMp3Url(word);
+        if (!url) { if (onFail) onFail(); return false; }
+        try {
+          sharedWordAudio.pause();
+          sharedWordAudio.src = url;
+          sharedWordAudio.playbackRate = rate < 0.8 ? 0.72 : 1.0;
+          await sharedWordAudio.play();
+          return true;
+        } catch (e) {
+          if (onFail) onFail();
+          return false;
+        }
+      }
+
+      function speakText(text, rate = 0.92, onFail = null, fallbackWord = null) {
         clearTtsTimers();
         if (state.muted) {
           if (onFail) onFail();
           return false;
         }
-        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+        loadVoices();
+        const hasNativeTts = ('speechSynthesis' in window) && typeof SpeechSynthesisUtterance !== 'undefined' && cachedVoices.length > 0;
+        if (!hasNativeTts) {
+          if (fallbackWord) {
+            playWordMp3(fallbackWord, rate, onFail);
+            return true;
+          }
           if (onFail) onFail();
           return false;
         }
@@ -1119,7 +1162,6 @@
               utter.lang = 'en-US';
               utter.rate = rate;
               utter.pitch = 1.02;
-              if (cachedVoices.length === 0) loadVoices();
               const preferred = cachedVoices.find(v => v.lang && v.lang.startsWith('en') && v.localService) ||
                                 cachedVoices.find(v => v.lang && v.lang.startsWith('en'));
               if (preferred) utter.voice = preferred;
@@ -1130,21 +1172,24 @@
                 if (ttsWatchdog) { clearTimeout(ttsWatchdog); ttsWatchdog = null; }
               };
               utter.onerror = () => {
-                if (!started && onFail) onFail();
+                if (!started) {
+                  if (fallbackWord) playWordMp3(fallbackWord, rate, onFail);
+                  else if (onFail) onFail();
+                }
               };
 
               if (synth.paused) synth.resume();
               synth.speak(utter);
 
-              if (onFail) {
-                ttsWatchdog = setTimeout(() => {
-                  if (!started && !synth.speaking) {
-                    onFail();
-                  }
-                }, 950);
-              }
+              ttsWatchdog = setTimeout(() => {
+                if (!started && !synth.speaking) {
+                  if (fallbackWord) playWordMp3(fallbackWord, rate, onFail);
+                  else if (onFail) onFail();
+                }
+              }, 900);
             } catch (err) {
-              if (onFail) onFail();
+              if (fallbackWord) playWordMp3(fallbackWord, rate, onFail);
+              else if (onFail) onFail();
             }
           };
 
@@ -1155,6 +1200,10 @@
           }
           return true;
         } catch (e) {
+          if (fallbackWord) {
+            playWordMp3(fallbackWord, rate, onFail);
+            return true;
+          }
           if (onFail) onFail();
           return false;
         }
@@ -1399,7 +1448,8 @@
           el.audioPromptBox.classList.remove('hidden');
           el.audioPromptBox.classList.add('flex');
 
-          const spoke = speakText(item.word, 0.9, showAudioFallback);
+          fetchWordMp3Url(item.word);
+          const spoke = speakText(item.word, 0.9, showAudioFallback, item.word);
           if (!spoke || state.muted) {
             showAudioFallback();
           }
@@ -1680,19 +1730,20 @@
       });
 
       el.btnSpeakWord.addEventListener('click', () => {
-        if (state.currentItem) speakText(state.currentItem.word, 0.9, showAudioFallback);
+        if (state.currentItem) speakText(state.currentItem.word, 0.9, showAudioFallback, state.currentItem.word);
       });
       el.btnSpeakSlow.addEventListener('click', () => {
-        if (state.currentItem) speakText(state.currentItem.word, 0.62, showAudioFallback);
+        if (state.currentItem) speakText(state.currentItem.word, 0.62, showAudioFallback, state.currentItem.word);
       });
       el.btnSpeakSentence.addEventListener('click', () => {
         if (state.currentItem) {
-          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9, showAudioFallback);
+          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9, showAudioFallback, state.currentItem.word);
+          if (cachedVoices.length === 0) showAudioFallback();
         }
       });
       el.btnReadSentence.addEventListener('click', () => {
         if (state.currentItem) {
-          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9);
+          speakText(state.currentItem.sentence.replace('___', state.currentItem.word), 0.9, null, state.currentItem.word);
         }
       });
 
