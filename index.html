@@ -1073,6 +1073,22 @@
       let ttsDelayTimer = null;
       const audioUrlCache = {};
       const sharedWordAudio = new Audio();
+      sharedWordAudio.preload = 'auto';
+      const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      let audioUnlocked = false;
+
+      function unlockHtmlAudio() {
+        if (audioUnlocked) return;
+        try {
+          sharedWordAudio.src = SILENT_WAV;
+          const p = sharedWordAudio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => { audioUnlocked = true; }).catch(() => {});
+          } else {
+            audioUnlocked = true;
+          }
+        } catch (e) { /* ignore */ }
+      }
 
       function loadVoices() {
         try {
@@ -1093,9 +1109,12 @@
         if (ttsDelayTimer) { clearTimeout(ttsDelayTimer); ttsDelayTimer = null; }
       }
 
-      function showAudioFallback() {
+      function showAudioFallback(reason = '') {
         if (!state.currentItem) return;
-        el.audioFallbackClue.textContent = `💬 Clue: "${state.currentItem.sentence.replace('___', '_____')}"`;
+        const prefix = reason === 'blocked'
+          ? '👆 Tap "Hear Word" to play audio — '
+          : '💬 Clue: ';
+        el.audioFallbackClue.textContent = `${prefix}"${state.currentItem.sentence.replace('___', '_____')}"`;
         el.audioFallbackClue.classList.remove('hidden');
       }
 
@@ -1121,15 +1140,16 @@
       async function playWordMp3(word, rate = 1.0, onFail = null) {
         if (state.muted) { if (onFail) onFail(); return false; }
         const url = await fetchWordMp3Url(word);
-        if (!url) { if (onFail) onFail(); return false; }
+        if (!url) { if (onFail) onFail('no-audio'); return false; }
         try {
           sharedWordAudio.pause();
           sharedWordAudio.src = url;
           sharedWordAudio.playbackRate = rate < 0.8 ? 0.72 : 1.0;
           await sharedWordAudio.play();
+          el.audioFallbackClue.classList.add('hidden');
           return true;
         } catch (e) {
-          if (onFail) onFail();
+          if (onFail) onFail('blocked');
           return false;
         }
       }
@@ -1681,6 +1701,7 @@
 
       function startMission() {
         ensureAudioCtx();
+        unlockHtmlAudio();
         requestFullscreenSafe();
         state.inGame = true;
         el.screenStart.classList.add('hidden');
@@ -1730,9 +1751,11 @@
       });
 
       el.btnSpeakWord.addEventListener('click', () => {
+        unlockHtmlAudio();
         if (state.currentItem) speakText(state.currentItem.word, 0.9, showAudioFallback, state.currentItem.word);
       });
       el.btnSpeakSlow.addEventListener('click', () => {
+        unlockHtmlAudio();
         if (state.currentItem) speakText(state.currentItem.word, 0.62, showAudioFallback, state.currentItem.word);
       });
       el.btnSpeakSentence.addEventListener('click', () => {
